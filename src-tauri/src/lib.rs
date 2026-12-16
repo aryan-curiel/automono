@@ -284,6 +284,12 @@ fn all_migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/0042_receipt_inbox.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 43,
+            description: "fix_expense_declared_text",
+            sql: include_str!("../migrations/0043_fix_expense_declared_text.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

@@ -19,6 +19,36 @@ function freshDb() {
 }
 
 describe("expenses", () => {
+  it("0043 repairs `declared` stored as TEXT 'true'/'false'", () => {
+    const db = new DatabaseSync(":memory:");
+    const files = readdirSync(MIGRATIONS_DIR)
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+    for (const f of files.filter((f) => f < "0043")) {
+      db.exec(readFileSync(join(MIGRATIONS_DIR, f), "utf8"));
+    }
+    db.exec(`INSERT INTO expenses (date, amount, declared) VALUES ('2026-11-03', 1, 'false')`);
+    db.exec(`INSERT INTO expenses (date, amount, declared) VALUES ('2026-11-04', 1, 'true')`);
+    db.exec(`INSERT INTO expenses (date, amount, declared) VALUES ('2026-11-05', 1, 1)`);
+    db.exec(
+      readFileSync(
+        join(
+          MIGRATIONS_DIR,
+          files.find((f) => f.startsWith("0043"))!,
+        ),
+        "utf8",
+      ),
+    );
+    const rows = db
+      .prepare("SELECT declared, typeof(declared) AS t FROM expenses ORDER BY id")
+      .all();
+    expect(rows).toEqual([
+      { declared: 0, t: "integer" },
+      { declared: 1, t: "integer" },
+      { declared: 1, t: "integer" },
+    ]);
+  });
+
   it("creates an expense with the expected defaults", () => {
     const db = freshDb();
     db.exec(`INSERT INTO expenses (date, amount) VALUES ('2026-07-15', 42.5)`);

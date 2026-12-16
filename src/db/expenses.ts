@@ -188,7 +188,8 @@ export async function updateExpense(id: number, patch: Partial<NewExpense>): Pro
 
   const db = await getDb();
   const setClause = entries.map(([key], i) => `${COLUMN_BY_KEY[key]} = $${i + 1}`).join(", ");
-  const values = entries.map(([, value]) => value);
+  // The SQL plugin binds a raw JS boolean as the TEXT 'true'/'false', and `!!"false"` is true.
+  const values = entries.map(([, value]) => (typeof value === "boolean" ? (value ? 1 : 0) : value));
   await db.execute(`UPDATE expenses SET ${setClause} WHERE id = $${entries.length + 1}`, [
     ...values,
     id,
