@@ -12,7 +12,7 @@ interface PageHeaderProps {
 export function PageHeader({ title, subtitle, actions, backLabel, onBack }: PageHeaderProps) {
   return (
     <div
-      data-tauri-drag-region
+      data-tauri-drag-region="deep"
       className="sticky top-0 z-20 flex items-center justify-between gap-4 h-16 px-8 -mx-8 mb-6
                  bg-toolbar-glass backdrop-blur-xl backdrop-saturate-150
                  border-b border-glass-border-soft shadow-float
