@@ -154,6 +154,16 @@ textarea {
   }
 }
 
+/* One-shot highlight for a just-created list row: accent tint fading out. */
+@keyframes row-flash {
+  from {
+    background-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  }
+}
+.row-flash {
+  animation: row-flash 2s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

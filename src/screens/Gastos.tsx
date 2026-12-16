@@ -22,7 +22,13 @@ import { PeriodSelector, type Kind } from "../components/PeriodSelector";
 import { BandejaRecibos } from "./BandejaRecibos";
 import { ivaDeductiblePctOf, listExpenses, updateExpense } from "../db/expenses";
 import type { ExpenseRecord } from "../db/expenses";
-import { defaultQuarterPeriod, quarterKeyOf, quartersInRange, type Period } from "../lib/dateRange";
+import {
+  defaultQuarterPeriod,
+  quarterKeyOf,
+  quarterRange,
+  quartersInRange,
+  type Period,
+} from "../lib/dateRange";
 import { formatDate, formatEUR } from "../lib/format";
 import {
   anomalySignature,
@@ -41,6 +47,8 @@ interface GastosProps {
   inboxRefreshToken: number;
   onInboxChanged: () => void;
   onOpenSettings: () => void;
+  /** Just-created expense to jump to (its quarter), refetch and briefly highlight. */
+  flashExpense?: ExpenseRecord | null;
 }
 
 const DISMISSED_KEY = "automono.dismissedAnomalies";
@@ -76,7 +84,9 @@ export function Gastos({
   inboxRefreshToken,
   onInboxChanged,
   onOpenSettings,
+  flashExpense = null,
 }: GastosProps) {
+  const flashExpenseId = flashExpense?.id ?? null;
   const { t } = useTranslation();
   const [period, setPeriod] = useState<Period>(defaultQuarterPeriod);
   const [kind, setKind] = useState<Kind>("quarter");
@@ -87,6 +97,27 @@ export function Gastos({
   const [loadError, setLoadError] = useState(false);
 
   const [reloadToken, setReloadToken] = useState(0);
+
+  // A just-created expense outside the viewed period: jump to the quarter it's declared in.
+  // Adjusted during render (not in an effect) so the list fetches the right period first time.
+  const [jumpedFor, setJumpedFor] = useState<number | null>(null);
+  const [selectorKey, setSelectorKey] = useState<string | undefined>(undefined);
+  if (flashExpense && flashExpense.id !== jumpedFor) {
+    setJumpedFor(flashExpense.id);
+    const key = flashExpense.declaredPeriod ?? quarterKeyOf(flashExpense.date);
+    const visible =
+      kind === "quarter"
+        ? quartersInRange(period.from, period.to).includes(key)
+        : flashExpense.date >= period.from && flashExpense.date <= period.to;
+    if (!visible) {
+      const [y, q] = key.split("-Q").map(Number);
+      setLoading(true);
+      setLoadError(false);
+      setPeriod(quarterRange(y, q as 1 | 2 | 3 | 4));
+      setKind("quarter");
+      setSelectorKey(key);
+    }
+  }
 
   function dismissAnomaly(signature: string) {
     setDismissed((prev) => {
@@ -120,7 +151,8 @@ export function Gastos({
       .then(setExpenses)
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
-  }, [period, kind, reloadToken]);
+    // flashExpenseId: refetch so a just-created expense shows up behind the closing sheet.
+  }, [period, kind, reloadToken, flashExpenseId]);
 
   // Anomaly detection needs the full history for its trailing-quarter and per-category baselines,
   // not just the viewed period.
@@ -217,7 +249,9 @@ export function Gastos({
           view === "inbox" ? undefined : (
             <>
               <PeriodSelector
+                key={selectorKey}
                 defaultKind="quarter"
+                initialQuarterKey={selectorKey}
                 onChange={(p, k) => {
                   setLoading(true);
                   setLoadError(false);
@@ -315,6 +349,7 @@ export function Gastos({
               rows={expenses}
               rowKey={(e) => e.id}
               onRowActivate={(e) => onOpenExpense(e.id)}
+              rowClassName={(e) => (e.id === flashExpenseId ? "row-flash" : "")}
               loading={loading}
               empty={
                 <div className="flex flex-col items-center justify-center py-20 text-center gap-3">

@@ -25,6 +25,8 @@ interface DataTableProps<T> {
    *  hover/focus reveal and click-isolation so a row's menu never activates the
    *  row. */
   rowMenu?: (row: T) => ReactNode;
+  /** Extra classes per row (e.g. a one-shot highlight). */
+  rowClassName?: (row: T) => string;
   skeletonRows?: number;
   /** Horizontal padding utility for header / rows (screens differ: `px-6` vs
    *  `px-5.5`). */
@@ -42,6 +44,7 @@ export function DataTable<T>({
   loading = false,
   empty = null,
   rowMenu,
+  rowClassName,
   skeletonRows = 4,
   padX = "px-6",
   className = "overflow-hidden",
@@ -93,7 +96,7 @@ export function DataTable<T>({
         <ListRow
           key={rowKey(row)}
           onActivate={() => onRowActivate(row)}
-          className={`group grid ${cellPad} border-t border-border items-center`}
+          className={`group grid ${cellPad} border-t border-border items-center ${rowClassName?.(row) ?? ""}`}
           style={{ gridTemplateColumns }}
         >
           {columns.map((c) => (

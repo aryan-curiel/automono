@@ -56,7 +56,7 @@ import type { PreferencesRecord } from "./db/preferences";
 import { checkAutoBackup } from "./db/backup";
 import { runFilingReminders } from "./lib/filingReminders";
 import { runRecurringInvoices } from "./lib/recurring";
-import { isSupportedExpenseFile } from "./db/expenses";
+import { isSupportedExpenseFile, type ExpenseRecord } from "./db/expenses";
 import {
   countReceiptInbox,
   ingestReceipt,
@@ -114,6 +114,14 @@ export default function App() {
   // forms navigate to a detail route on save, which remounts the list on the way back.
   const [listRefreshToken, setListRefreshToken] = useState(0);
   const bumpListRefresh = useCallback(() => setListRefreshToken((n) => n + 1), []);
+  // Newly created expense: the sheet closes back onto the Gastos list, which refetches and
+  // flashes this row. Cleared after the flash so a later remount doesn't replay it.
+  const [flashExpense, setFlashExpense] = useState<ExpenseRecord | null>(null);
+  useEffect(() => {
+    if (flashExpense === null) return;
+    const id = setTimeout(() => setFlashExpense(null), 2500);
+    return () => clearTimeout(id);
+  }, [flashExpense]);
 
   // Receipt inbox: count drives the sidebar badge; inboxRefreshToken forces a mounted queue to
   // refetch after a folder sweep; sweepingRef guards against a focus event firing a second sweep
@@ -670,6 +678,7 @@ export default function App() {
               inboxRefreshToken={inboxRefreshToken}
               onInboxChanged={refreshInboxCount}
               onOpenSettings={() => navigate("ajustes")}
+              flashExpense={flashExpense}
             />
           )}
 
@@ -768,7 +777,11 @@ export default function App() {
               initialFilePath={
                 screen === "gasto-nuevo" ? (pendingDropPath ?? undefined) : undefined
               }
-              onSaved={(expense) => navigate("gasto-detalle", expense.id)}
+              onSaved={(expense) => {
+                if (screen === "gasto-editar") return navigate("gasto-detalle", expense.id);
+                setFlashExpense(expense);
+                navigate("gastos");
+              }}
               onCancel={() => guardNav(closeGastoForm)}
               onDirtyChange={setFormDirty}
             />

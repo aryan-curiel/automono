@@ -10,6 +10,8 @@ type Quarter = 1 | 2 | 3 | 4;
 interface PeriodSelectorProps {
   onChange: (period: Period, kind: Kind) => void;
   defaultKind?: Kind;
+  /** Start on this quarter ("YYYY-QN") instead of the current one. Remount (via `key`) to apply. */
+  initialQuarterKey?: string;
 }
 
 const now = new Date();
@@ -41,13 +43,24 @@ function computePeriod(kind: Kind, year: number, month: number, quarter: Quarter
   return yearRange(year);
 }
 
-export function PeriodSelector({ onChange, defaultKind = "month" }: PeriodSelectorProps) {
+export function PeriodSelector({
+  onChange,
+  defaultKind = "month",
+  initialQuarterKey,
+}: PeriodSelectorProps) {
   const { t } = useTranslation();
   const monthNames = t("periodSelector.months", { returnObjects: true }) as string[];
-  const [kind, setKind] = useState<Kind>(defaultKind);
-  const [year, setYear] = useState(defaultYear);
-  const [month, setMonth] = useState(defaultMonth);
-  const [quarter, setQuarter] = useState<Quarter>(defaultQuarter);
+  const [initYear, initQuarter] = initialQuarterKey
+    ? (initialQuarterKey.split("-Q").map(Number) as [number, Quarter])
+    : [defaultYear, defaultQuarter];
+  const [kind, setKind] = useState<Kind>(initialQuarterKey ? "quarter" : defaultKind);
+  const [year, setYear] = useState(initYear);
+  const [month, setMonth] = useState(initialQuarterKey ? (initQuarter - 1) * 3 + 1 : defaultMonth);
+  const [quarter, setQuarter] = useState<Quarter>(initQuarter);
+  // The fixed list only covers the last 3 years; keep an older/future initial quarter selectable.
+  const quarters = quarterOptions.some((o) => o.year === initYear && o.quarter === initQuarter)
+    ? quarterOptions
+    : [{ year: initYear, quarter: initQuarter }, ...quarterOptions];
 
   return (
     <div className="flex items-center gap-2.5">
@@ -93,7 +106,7 @@ export function PeriodSelector({ onChange, defaultKind = "month" }: PeriodSelect
               onChange(computePeriod(kind, y, month, q), kind);
             }}
           >
-            {quarterOptions.map(({ year: y, quarter: q }) => (
+            {quarters.map(({ year: y, quarter: q }) => (
               <option key={`${y}-${q}`} value={`${y}-${q}`}>
                 Q{q} {y}
               </option>
