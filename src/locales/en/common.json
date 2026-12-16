@@ -897,6 +897,7 @@
       "attached": "Attached",
       "openFile": "Open PDF",
       "markCompleted": "Mark as completed",
+      "moveExpense": "Move to {{quarter}}",
       "completing": "Saving…",
       "moreActions": "More actions",
       "delete": "Delete declaration",

@@ -11,6 +11,7 @@ import {
   DotsThreeVertical,
   CaretLeft,
   CaretRight,
+  ArrowRight,
 } from "@phosphor-icons/react";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
@@ -21,11 +22,12 @@ import { InfoRow } from "../components/ui/InfoRow";
 import { ErrorText } from "../components/ui/Field";
 import { Menu, MenuTrigger, MenuContent, MenuItem } from "../components/ui/Menu";
 import { Sheet } from "../components/ui/Sheet";
+import { Tooltip } from "../components/ui/Tooltip";
 import { PageHeader } from "../components/PageHeader";
 import { QuarterTimeline } from "../components/QuarterTimeline";
 import { DeclarationWizard } from "../components/DeclarationWizard";
 import { ModeloReviewModal } from "../components/ModeloReviewModal";
-import { listExpenses } from "../db/expenses";
+import { listExpenses, updateExpense } from "../db/expenses";
 import type { ExpenseRecord } from "../db/expenses";
 import { writeTextFile } from "../db/export";
 import {
@@ -42,7 +44,9 @@ import {
   type Modelo,
 } from "../db/declarations";
 import {
+  nextQuarterKey,
   priorYearPeriod,
+  quarterKeyLabel,
   quarterKeyOf,
   quarterMonths,
   quarterRange,
@@ -114,10 +118,16 @@ interface QuarterLineItem {
   totalAmount?: number;
 }
 
-function LineItemRow({ item }: { item: QuarterLineItem }) {
+/** Per-row "move this expense to another quarter" action, shown on hover. */
+interface RowMoveAction {
+  label: string;
+  onMove: (id: number) => void;
+}
+
+function LineItemRow({ item, move }: { item: QuarterLineItem; move?: RowMoveAction }) {
   const showTotal = item.totalAmount !== undefined && item.totalAmount !== item.amount;
   return (
-    <div className="flex justify-between gap-3 py-2 border-b border-border last:border-b-0 text-[13px]">
+    <div className="group flex justify-between gap-3 py-2 border-b border-border last:border-b-0 text-[13px]">
       <span className="truncate min-w-0">
         {formatDate(item.date)} · {item.label}
       </span>
@@ -126,6 +136,19 @@ function LineItemRow({ item }: { item: QuarterLineItem }) {
           <span className="font-mono text-ink-soft">{formatEUR(item.totalAmount!)}</span>
         )}
         <span className="font-mono font-medium">{formatEUR(item.amount)}</span>
+        {move && (
+          <Tooltip label={move.label}>
+            <button
+              type="button"
+              className="self-center p-1 -my-1 rounded-control text-ink-soft hover:bg-surface-alt hover:text-ink cursor-pointer
+                         opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              onClick={() => move.onMove(item.id)}
+              aria-label={move.label}
+            >
+              <ArrowRight size={13} weight="bold" />
+            </button>
+          </Tooltip>
+        )}
       </span>
     </div>
   );
@@ -205,6 +228,7 @@ function GastosMesTabs({
   year,
   quarter,
   allMonthsLabel,
+  move,
 }: {
   title: string;
   items: QuarterLineItem[];
@@ -212,6 +236,7 @@ function GastosMesTabs({
   year: number;
   quarter: 1 | 2 | 3 | 4;
   allMonthsLabel: string;
+  move?: RowMoveAction;
 }) {
   const months = quarterMonths(year, quarter);
   const [selected, setSelected] = useState("all");
@@ -249,7 +274,7 @@ function GastosMesTabs({
       <div className={`${ROWS_HEIGHT} overflow-hidden`}>
         {filtered.length === 0 && <p className="text-[13px] text-ink-soft">{emptyMessage}</p>}
         {pageItems.map((item) => (
-          <LineItemRow key={item.id} item={item} />
+          <LineItemRow key={item.id} item={item} move={move} />
         ))}
       </div>
       <Pager page={page} pageCount={pageCount} onChange={setPage} />
@@ -288,6 +313,8 @@ export function ResumenTrimestral({
   const [declarationFetch, setDeclarationFetch] = useState<DeclarationFetch>(null);
 
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  // Bumped after an expense is moved to another quarter, to re-run the expense queries below.
+  const [expensesVersion, setExpensesVersion] = useState(0);
   const [priorExpenses, setPriorExpenses] = useState<ExpenseRecord[]>([]);
   const [ytdExpenses, setYtdExpenses] = useState<ExpenseRecord[]>([]);
   const [exporting, setExporting] = useState(false);
@@ -370,7 +397,7 @@ export function ResumenTrimestral({
       to: period.to,
       quarterKeys: quartersInRange(period.from, period.to),
     }).then(setExpenses);
-  }, [period.from, period.to]);
+  }, [period.from, period.to, expensesVersion]);
 
   const priorPeriod = priorYearPeriod(period);
   useEffect(() => {
@@ -390,7 +417,7 @@ export function ResumenTrimestral({
       to: ytdPeriod.to,
       quarterKeys: quartersInRange(ytdPeriod.from, ytdPeriod.to),
     }).then(setYtdExpenses);
-  }, [ytdPeriod.from, ytdPeriod.to]);
+  }, [ytdPeriod.from, ytdPeriod.to, expensesVersion]);
 
   // Rolling `TREND_QUARTERS`-quarter window ending at the *current* quarter (not the focused one)
   // for the trend charts at the foot of the screen. Same OR-match filter as elsewhere.
@@ -432,6 +459,20 @@ export function ResumenTrimestral({
     yoyDelta(projectionSnapshot.totals.invoicedBase, priorTotals.invoicedBase),
   );
   const marginDelta = deltaLabel(t, yoyDelta(projectionSnapshot.totals.margin, priorTotals.margin));
+
+  // Moves an expense out of the focused (in-progress) declaration into the next quarter, e.g. one
+  // the gestor left out of the filed modelos that has to be declared next quarter instead.
+  const nextKey = nextQuarterKey(focusedKey);
+  async function handleMoveExpense(id: number) {
+    setActionError(null);
+    try {
+      await updateExpense(id, { declaredPeriod: nextKey });
+      reloadDeclaration();
+      setExpensesVersion((v) => v + 1);
+    } catch (e) {
+      setActionError(String(e));
+    }
+  }
 
   async function handleExportCsv() {
     setExportError(null);
@@ -663,6 +704,16 @@ export function ResumenTrimestral({
               year={declaration.year}
               quarter={declaration.quarter as 1 | 2 | 3 | 4}
               allMonthsLabel={t("resumenTrimestral.allMonths")}
+              move={
+                declaration.status === "in_progress"
+                  ? {
+                      label: t("declarations.detail.moveExpense", {
+                        quarter: quarterKeyLabel(nextKey),
+                      }),
+                      onMove: (id) => void handleMoveExpense(id),
+                    }
+                  : undefined
+              }
             />
           </div>
 
@@ -936,9 +987,7 @@ export function ResumenTrimestral({
                 formatValue={formatEUR}
               />
             ) : (
-              <div className="text-xs text-ink-soft">
-                {t("resumenTrimestral.analytics.empty")}
-              </div>
+              <div className="text-xs text-ink-soft">{t("resumenTrimestral.analytics.empty")}</div>
             )}
           </Card>
         </div>
