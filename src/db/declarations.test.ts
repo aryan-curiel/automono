@@ -58,3 +58,28 @@ describe("markDeclarationCompleted expense flagging", () => {
     ]);
   });
 });
+
+// Mirrors saveModeloReview's merge — one entry per modelo, re-approving a modelo replaces it.
+const SAVE_REVIEW_SQL =
+  "UPDATE quarterly_declarations SET review_json = json_set(COALESCE(review_json, '{}'), ?, json(?)) WHERE id = ?";
+
+describe("saveModeloReview", () => {
+  it("keeps one review per modelo and replaces it on re-approval", () => {
+    const db = freshDb();
+    db.exec(
+      `INSERT INTO quarterly_declarations (year, quarter, snapshot_json) VALUES (2026, 3, '{}')`,
+    );
+    const save = (modelo: string, analysis: string) =>
+      db.prepare(SAVE_REVIEW_SQL).run(`$."${modelo}"`, JSON.stringify({ modelo, analysis }), 1);
+    save("130", "primera");
+    save("303", "iva");
+    save("130", "segunda");
+    const { review_json } = db.prepare("SELECT review_json FROM quarterly_declarations").get() as {
+      review_json: string;
+    };
+    expect(JSON.parse(review_json)).toEqual({
+      "130": { modelo: "130", analysis: "segunda" },
+      "303": { modelo: "303", analysis: "iva" },
+    });
+  });
+});

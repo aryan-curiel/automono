@@ -929,7 +929,44 @@
       "approve": "Aprobar y adjuntar",
       "approving": "Adjuntando…",
       "cancel": "Cancelar",
-      "removeTab": "Quitar"
+      "removeTab": "Quitar",
+      "ai": {
+        "title": "Análisis con IA",
+        "analyze": "Analizar con IA",
+        "analyzing": "Analizando…",
+        "sending": "Enviando el modelo, los modelos ya presentados este año, las facturas y los gastos a la IA…",
+        "notConfigured": "Configura un proveedor de IA en Ajustes para analizar discrepancias.",
+        "error": "La IA no pudo responder: {{error}}",
+        "causes": "Causas de la diferencia",
+        "actions": "Qué hacer",
+        "confidence": "Confianza {{level}}",
+        "regenerate": "Volver a analizar",
+        "impact": {
+          "overpaying": "Con este modelo pagas de más",
+          "underpaying": "Con este modelo pagas de menos",
+          "none": "Sin efecto en el importe a pagar"
+        }
+      },
+      "columnConcept": "Concepto",
+      "columnDifference": "Diferencia",
+      "summary": {
+        "allMatch": "Las cifras coinciden con AutoMono",
+        "mismatches_one": "{{count}} cifra no coincide",
+        "mismatches_other": "{{count}} cifras no coinciden",
+        "missing_one": "{{count}} no encontrada",
+        "missing_other": "{{count}} no encontradas"
+      }
+    },
+    "close": {
+      "title": "Cerrar {{quarter}}T {{year}}",
+      "description": "La declaración quedará como presentada y sus gastos se marcarán como declarados. Añade una nota para tu archivo, por ejemplo, para explicar una diferencia con el modelo del gestor.",
+      "mismatchesTitle": "Diferencias aceptadas al revisar los modelos (AutoMono / archivo)",
+      "noteLabel": "Nota de cierre (opcional)",
+      "notePlaceholder": "Por qué se cierra así, diferencias aceptadas, pendientes…",
+      "draftWithAi": "Redactar con IA",
+      "drafting": "Redactando…",
+      "confirm": "Cerrar trimestre",
+      "savedNoteTitle": "Nota de cierre"
     }
   },
   "resumenTrimestral": {

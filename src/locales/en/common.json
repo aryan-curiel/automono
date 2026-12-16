@@ -929,7 +929,44 @@
       "approve": "Approve & attach",
       "approving": "Attaching…",
       "cancel": "Cancel",
-      "removeTab": "Remove"
+      "removeTab": "Remove",
+      "ai": {
+        "title": "AI analysis",
+        "analyze": "Analyze with AI",
+        "analyzing": "Analyzing…",
+        "sending": "Sending the modelo, this year's filed modelos, invoices and expenses to the AI…",
+        "notConfigured": "Set up an AI provider in Settings to analyze mismatches.",
+        "error": "The AI couldn't respond: {{error}}",
+        "causes": "Causes of the difference",
+        "actions": "What to do",
+        "confidence": "{{level}} confidence",
+        "regenerate": "Analyze again",
+        "impact": {
+          "overpaying": "Filing this modelo, you overpay",
+          "underpaying": "Filing this modelo, you underpay",
+          "none": "No effect on the amount to pay"
+        }
+      },
+      "columnConcept": "Item",
+      "columnDifference": "Difference",
+      "summary": {
+        "allMatch": "Figures match AutoMono",
+        "mismatches_one": "{{count}} figure doesn't match",
+        "mismatches_other": "{{count}} figures don't match",
+        "missing_one": "{{count}} not found",
+        "missing_other": "{{count}} not found"
+      }
+    },
+    "close": {
+      "title": "Close Q{{quarter}} {{year}}",
+      "description": "The declaration will be marked as filed and its expenses as declared. Add a note for your records, e.g. to explain a difference from your gestor's modelo.",
+      "mismatchesTitle": "Differences accepted while reviewing the modelos (AutoMono / file)",
+      "noteLabel": "Closing note (optional)",
+      "notePlaceholder": "Why it's closed this way, accepted differences, follow-ups…",
+      "draftWithAi": "Draft with AI",
+      "drafting": "Drafting…",
+      "confirm": "Close quarter",
+      "savedNoteTitle": "Closing note"
     }
   },
   "resumenTrimestral": {

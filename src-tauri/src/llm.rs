@@ -56,7 +56,17 @@ pub async fn extract<T>(config: &ProviderConfig, preamble: &str, content: UserCo
 where
     T: JsonSchema + DeserializeOwned + Serialize + Send + Sync + 'static,
 {
-    let message: Message = OneOrMany::one(content).into();
+    extract_many(config, preamble, vec![content]).await
+}
+
+/// [`extract`] over several content blocks (e.g. labelled PDFs + a data context) sent as one
+/// user message.
+pub async fn extract_many<T>(config: &ProviderConfig, preamble: &str, contents: Vec<UserContent>) -> Result<T, String>
+where
+    T: JsonSchema + DeserializeOwned + Serialize + Send + Sync + 'static,
+{
+    let message: Message =
+        OneOrMany::many(contents).map_err(|_| "no content to send".to_string())?.into();
 
     match config.provider {
         Provider::Anthropic => {
@@ -100,12 +110,33 @@ pub async fn chat(
     history: Vec<Message>,
     prompt: String,
 ) -> Result<String, String> {
+    respond(config, preamble, history, Message::user(prompt)).await
+}
+
+/// One-shot free-text completion over several content blocks (PDF documents + text) sent as a
+/// single user message — for agents that must read attached files, e.g. the declaration
+/// mismatch analyst. Returns the model's prose.
+pub async fn complete(
+    config: &ProviderConfig,
+    preamble: &str,
+    contents: Vec<UserContent>,
+) -> Result<String, String> {
+    let content = OneOrMany::many(contents).map_err(|_| "no content to send".to_string())?;
+    respond(config, preamble, Vec::new(), content.into()).await
+}
+
+async fn respond(
+    config: &ProviderConfig,
+    preamble: &str,
+    history: Vec<Message>,
+    prompt: Message,
+) -> Result<String, String> {
     async fn run<C>(
         client: C,
         model: &str,
         preamble: &str,
         mut history: Vec<Message>,
-        prompt: String,
+        prompt: Message,
     ) -> Result<String, String>
     where
         C: rig::client::completion::CompletionClient,

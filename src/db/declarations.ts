@@ -10,6 +10,7 @@ import {
   type DeclarationSnapshot,
 } from "../lib/quarterlyDeclaration";
 import type { ModeloFields } from "../lib/modeloReport";
+import type { ModeloReview } from "../lib/declarationAiContext";
 import { listInvoices, type InvoiceListItem } from "./invoices";
 import { listExpenses, type ExpenseRecord } from "./expenses";
 import { getPreferences } from "./preferences";
@@ -40,6 +41,10 @@ export interface DeclarationDetail {
   modelo303Path: string | null;
   modelo130Path: string | null;
   modelo111Path: string | null;
+  /** Saved upload reviews (comparison + optional AI analysis), one per approved modelo file. */
+  reviews: ModeloReview[];
+  /** Note the quarter was closed with (typed or AI-drafted), explaining accepted discrepancies. */
+  closeNote: string | null;
 }
 
 interface DeclarationRow {
@@ -52,6 +57,8 @@ interface DeclarationRow {
   modelo_303_path: string | null;
   modelo_130_path: string | null;
   modelo_111_path: string | null;
+  review_json: string | null;
+  close_note: string | null;
 }
 
 function mapRow(row: DeclarationRow): DeclarationDetail {
@@ -65,6 +72,10 @@ function mapRow(row: DeclarationRow): DeclarationDetail {
     modelo303Path: row.modelo_303_path,
     modelo130Path: row.modelo_130_path,
     modelo111Path: row.modelo_111_path,
+    reviews: row.review_json
+      ? Object.values(JSON.parse(row.review_json) as Record<Modelo, ModeloReview>)
+      : [],
+    closeNote: row.close_note,
   };
 }
 
@@ -200,7 +211,7 @@ export async function attachDeclarationFile(
  * 130 always; 111 only when the user files it — see the "Presento el Modelo 111" preference).
  * Also flags every expense in the frozen snapshot as declared, so Gastos reflects what was
  * actually filed regardless of any `declared_period` override used to build that snapshot. */
-export async function markDeclarationCompleted(id: number): Promise<void> {
+export async function markDeclarationCompleted(id: number, note: string | null): Promise<void> {
   const declaration = await getDeclaration(id);
   if (!declaration) throw new Error("Declaration not found");
   const { presentsModelo111 } = await getPreferences();
@@ -217,14 +228,24 @@ export async function markDeclarationCompleted(id: number): Promise<void> {
   }
   const db = await getDb();
   await db.execute(
-    "UPDATE quarterly_declarations SET status = 'completed', completed_at = datetime('now'), snapshot_json = $2 WHERE id = $1",
-    [id, JSON.stringify(declaration.snapshot)],
+    "UPDATE quarterly_declarations SET status = 'completed', completed_at = datetime('now'), snapshot_json = $2, close_note = $3 WHERE id = $1",
+    [id, JSON.stringify(declaration.snapshot), note],
   );
   const expenseIds = declaration.snapshot.expenses.map((e) => e.id);
   if (expenseIds.length > 0) {
     const placeholders = expenseIds.map((_, i) => `$${i + 1}`).join(", ");
     await db.execute(`UPDATE expenses SET declared = 1 WHERE id IN (${placeholders})`, expenseIds);
   }
+}
+
+/** Saves (replacing any earlier one) the review of an approved modelo file, so the close-note
+ * agent and the archive know what was compared and why it was accepted. */
+export async function saveModeloReview(id: number, review: ModeloReview): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    "UPDATE quarterly_declarations SET review_json = json_set(COALESCE(review_json, '{}'), $2, json($3)) WHERE id = $1",
+    [id, `$."${review.modelo}"`, JSON.stringify(review)],
+  );
 }
 
 /** Opens the native file picker restricted to PDFs; returns the picked absolute path, or null if cancelled. */

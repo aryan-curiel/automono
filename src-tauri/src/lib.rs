@@ -8,6 +8,7 @@ mod branding;
 mod business_documents;
 mod contract_extract;
 mod contracts;
+mod declaration_ai;
 mod declarations;
 mod expenses;
 mod export;
@@ -290,6 +291,12 @@ fn all_migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/0043_fix_expense_declared_text.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 44,
+            description: "declaration_review_and_note",
+            sql: include_str!("../migrations/0044_declaration_review_and_note.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -342,6 +349,8 @@ pub fn run() {
             user_context::write_user_context_cmd,
             user_context::synthesize_user_context_cmd,
             assistant::ask_assistant_cmd,
+            declaration_ai::analyze_modelo_mismatch_cmd,
+            declaration_ai::draft_close_note_cmd,
             export::write_text_file_cmd,
             export::read_text_file_cmd,
             export::export_gestor_bundle_cmd,

@@ -27,6 +27,7 @@ import { PageHeader } from "../components/PageHeader";
 import { QuarterTimeline } from "../components/QuarterTimeline";
 import { DeclarationWizard } from "../components/DeclarationWizard";
 import { ModeloReviewModal } from "../components/ModeloReviewModal";
+import { CloseDeclarationSheet } from "../components/CloseDeclarationSheet";
 import { listExpenses, updateExpense } from "../db/expenses";
 import type { ExpenseRecord } from "../db/expenses";
 import { writeTextFile } from "../db/export";
@@ -35,7 +36,6 @@ import {
   getDeclaration,
   deleteDeclaration,
   exportDeclarationZip,
-  markDeclarationCompleted,
   openDeclarationFile,
   pickDeclarationFile,
   requiredModelos,
@@ -321,7 +321,7 @@ export function ResumenTrimestral({
   const [exportError, setExportError] = useState<string | null>(null);
 
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [completing, setCompleting] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -512,21 +512,6 @@ export function ResumenTrimestral({
     }
   }
 
-  async function handleMarkCompleted() {
-    if (!declaration) return;
-    setActionError(null);
-    setCompleting(true);
-    try {
-      await markDeclarationCompleted(declaration.id);
-      reloadDeclaration();
-      refreshDeclarations();
-    } catch (e) {
-      setActionError(String(e));
-    } finally {
-      setCompleting(false);
-    }
-  }
-
   async function confirmDelete() {
     if (!declaration) return;
     await deleteDeclaration(declaration.id);
@@ -584,13 +569,8 @@ export function ResumenTrimestral({
                   : t("declarations.detail.downloadZip")}
               </Button>
               {declaration.status === "in_progress" && (
-                <Button
-                  onClick={() => void handleMarkCompleted()}
-                  disabled={!allModelosAttached || completing}
-                >
-                  {completing
-                    ? t("declarations.detail.completing")
-                    : t("declarations.detail.markCompleted")}
+                <Button onClick={() => setCloseOpen(true)} disabled={!allModelosAttached}>
+                  {t("declarations.detail.markCompleted")}
                 </Button>
               )}
               {declaration.status === "in_progress" && (
@@ -772,6 +752,17 @@ export function ResumenTrimestral({
             </Card>
           </div>
 
+          {declaration.closeNote && (
+            <Card className="px-5 py-4 mt-4">
+              <div className="text-xs font-semibold text-ink-soft uppercase tracking-wide pb-2">
+                {t("declarations.close.savedNoteTitle")}
+              </div>
+              <p className="m-0 text-[13px] leading-relaxed whitespace-pre-wrap select-text">
+                {declaration.closeNote}
+              </p>
+            </Card>
+          )}
+
           <div className="grid grid-cols-2 gap-4 mt-4">
             {activeModelos.map((modelo) => (
               <CasillaPrefill
@@ -782,6 +773,17 @@ export function ResumenTrimestral({
               />
             ))}
           </div>
+
+          <CloseDeclarationSheet
+            key={declaration.id}
+            open={closeOpen}
+            onOpenChange={setCloseOpen}
+            declaration={declaration}
+            onClosed={() => {
+              reloadDeclaration();
+              refreshDeclarations();
+            }}
+          />
 
           <ModeloReviewModal
             open={reviewFiles !== null}
