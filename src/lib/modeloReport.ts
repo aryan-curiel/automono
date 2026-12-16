@@ -130,13 +130,14 @@ export function expectedCasillas(
     }
     case "130": {
       if (ytd130) {
-        // Real Modelo 130: box [03] is the YTD rendimiento neto, box [07] the cumulative pago
+        // Real Modelo 130: box [03] is the YTD rendimiento neto — box [02] gastos already include
+        // the GDJ provision in estimación directa simplificada — and box [07] the cumulative pago
         // fraccionado (see cumulativeModelo130).
         return [
           {
             key: "rendimientoNeto",
             label: "Rendimiento neto (acumulado)",
-            expected: round2(ytd130.rendimientoNetoYtd),
+            expected: round2(ytd130.rendimientoNetoYtd - ytd130.gastosDificilJustificacion),
           },
           {
             key: "pagoFraccionado",

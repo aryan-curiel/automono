@@ -98,7 +98,8 @@ describe("expectedCasillas", () => {
     };
     const rows = expectedCasillas("130", snapshot, ytd130);
     expect(rows).toEqual([
-      { key: "rendimientoNeto", label: "Rendimiento neto (acumulado)", expected: 12345 },
+      // box [03] is net of GDJ: 12345 − 617
+      { key: "rendimientoNeto", label: "Rendimiento neto (acumulado)", expected: 11728 },
       { key: "pagoFraccionado", label: "Pago fraccionado", expected: 321 },
     ]);
   });
