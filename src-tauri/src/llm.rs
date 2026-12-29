@@ -3,18 +3,33 @@
 //! [`extract`] with its own preamble/content — this module has no receipt-specific
 //! knowledge.
 
-use rig::OneOrMany;
-use rig::client::AgentClientExt;
-use rig::completion::{Chat, Message};
-use rig::completion::message::{Document, DocumentMediaType, DocumentSourceKind, Image, ImageMediaType, UserContent};
-use rig::providers::{anthropic, openai, openrouter};
+use rig::catalog::{Catalog, ModelFacts};
+use rig::completion::Message;
+use rig::completion::message::{
+    DocumentContent, DocumentMediaType, DocumentSourceKind, Image, ImageMediaType, UserContent,
+};
+use rig::extractor::ExtractorBuilder;
+use rig::providers::anthropic::{self, Anthropic};
+use rig::providers::openai::{self, OpenAI};
+use rig::providers::openrouter;
+use rig::providers::registry::ProviderId;
+use rig::{AgentBuilder, DynModel, operation::Completion};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// Default Anthropic model when the user hasn't set one in Ajustes. Receipt/modelo extraction is
 /// a "read a handful of fields" job — Haiku is far cheaper than Opus at comparable accuracy.
-pub const ANTHROPIC_MODEL: &str = "claude-haiku-4-5";
+pub const ANTHROPIC_MODEL: &str = "claude-haiku-5-5";
+
+/// Output cap sent on every request. Anthropic requires one, and rig only infers it for models in
+/// its built-in catalog; set explicitly so a model newer than that catalog still works.
+const MAX_OUTPUT_TOKENS: u64 = 16_000;
+
+/// Newest Claude model rig's catalog describes, used as the template for Claude models it doesn't
+/// list yet (e.g. `claude-sonnet-5-6`). Its facts make rig drop the forced `tool_choice` that
+/// current Claude models reject with a 400.
+const NEWEST_KNOWN_CLAUDE: &str = anthropic::CLAUDE_SONNET_5_5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provider {
@@ -48,6 +63,50 @@ impl ProviderConfig {
     fn model_or<'a>(&'a self, default: &'a str) -> &'a str {
         self.model.as_deref().map(str::trim).filter(|m| !m.is_empty()).unwrap_or(default)
     }
+
+    /// The configured provider's completion model.
+    fn completion_model(&self) -> Result<DynModel<Completion>, String> {
+        Ok(match self.provider {
+            Provider::Anthropic => anthropic_model(&self.api_key, self.model_or(ANTHROPIC_MODEL)).into(),
+            Provider::OpenAi => OpenAI::new(self.api_key.as_str()).completion(self.model_or(openai::GPT_5_2)).into(),
+            Provider::OpenRouter => {
+                // Unlike Anthropic/OpenAI, OpenRouter has no single sensible default model — it's a
+                // router across many vendors' models — so the user must configure one in Ajustes.
+                let model = self
+                    .model
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|m| !m.is_empty())
+                    .ok_or_else(|| "no OpenRouter model configured in settings".to_string())?;
+                openrouter::new(self.api_key.as_str()).chat(model).into()
+            }
+        })
+    }
+}
+
+/// The Messages model for `model`. A Claude model rig's catalog doesn't list yet borrows the
+/// facts of [`NEWEST_KNOWN_CLAUDE`], so it is encoded the way current Claude models need.
+fn anthropic_model(api_key: &str, model: &str) -> rig::Model<anthropic::Messages> {
+    let mut completion = Anthropic::new(api_key).completion(model);
+    if let Some(spec) = unlisted_claude_spec(model) {
+        completion.wire = completion.wire.with_facts(ModelFacts::new(spec));
+    }
+    completion
+}
+
+/// The spec to use for a Claude `model` the catalog doesn't list: the newest known one, renamed.
+/// `None` when the catalog lists `model` (or it isn't a Claude model at all).
+fn unlisted_claude_spec(model: &str) -> Option<rig::catalog::ModelSpec> {
+    let provider = ProviderId::catalog(anthropic::PROVIDER_NAME)?;
+    let catalog = Catalog::builtin();
+    if !model.starts_with("claude-") || catalog.get(provider, model).is_some() {
+        return None;
+    }
+    let mut spec = catalog.get(provider, NEWEST_KNOWN_CLAUDE)?.spec.clone();
+    spec.id = model.to_string();
+    spec.display_name = model.to_string();
+    spec.pricing = None;
+    Some(spec)
 }
 
 /// Sends a single piece of multimodal user content to the configured provider and parses
@@ -65,39 +124,15 @@ pub async fn extract_many<T>(config: &ProviderConfig, preamble: &str, contents: 
 where
     T: JsonSchema + DeserializeOwned + Serialize + Send + Sync + 'static,
 {
-    let message: Message =
-        OneOrMany::many(contents).map_err(|_| "no content to send".to_string())?.into();
-
-    match config.provider {
-        Provider::Anthropic => {
-            let client =
-                anthropic::Client::builder().api_key(&config.api_key).build().map_err(|e| e.to_string())?;
-            let extractor =
-                client.extractor::<T>(config.model_or(ANTHROPIC_MODEL)).preamble(preamble).build();
-            extractor.extract(message).await.map_err(|e| e.to_string())
-        }
-        Provider::OpenAi => {
-            let client =
-                openai::Client::builder().api_key(&config.api_key).build().map_err(|e| e.to_string())?;
-            let extractor =
-                client.extractor::<T>(config.model_or(openai::GPT_5_2)).preamble(preamble).build();
-            extractor.extract(message).await.map_err(|e| e.to_string())
-        }
-        Provider::OpenRouter => {
-            // Unlike Anthropic/OpenAI, OpenRouter has no single sensible default model — it's a
-            // router across many vendors' models — so the user must configure one in Ajustes.
-            let model = config
-                .model
-                .as_deref()
-                .map(str::trim)
-                .filter(|m| !m.is_empty())
-                .ok_or_else(|| "no OpenRouter model configured in settings".to_string())?;
-            let client =
-                openrouter::Client::builder().api_key(&config.api_key).build().map_err(|e| e.to_string())?;
-            let extractor = client.extractor::<T>(model).preamble(preamble).build();
-            extractor.extract(message).await.map_err(|e| e.to_string())
-        }
+    if contents.is_empty() {
+        return Err("no content to send".to_string());
     }
+    let extractor = ExtractorBuilder::<T>::new(config.completion_model()?)
+        .append_preamble(preamble)
+        .max_tokens(MAX_OUTPUT_TOKENS)
+        .build();
+    let message: Message = contents.into();
+    extractor.extract(message).await.map(|response| response.output).map_err(|e| e.to_string())
 }
 
 /// Free-text chat completion against the configured provider. Unlike [`extract`], the response is
@@ -121,8 +156,10 @@ pub async fn complete(
     preamble: &str,
     contents: Vec<UserContent>,
 ) -> Result<String, String> {
-    let content = OneOrMany::many(contents).map_err(|_| "no content to send".to_string())?;
-    respond(config, preamble, Vec::new(), content.into()).await
+    if contents.is_empty() {
+        return Err("no content to send".to_string());
+    }
+    respond(config, preamble, Vec::new(), contents.into()).await
 }
 
 async fn respond(
@@ -131,44 +168,11 @@ async fn respond(
     history: Vec<Message>,
     prompt: Message,
 ) -> Result<String, String> {
-    async fn run<C>(
-        client: C,
-        model: &str,
-        preamble: &str,
-        mut history: Vec<Message>,
-        prompt: Message,
-    ) -> Result<String, String>
-    where
-        C: rig::client::completion::CompletionClient,
-        C::CompletionModel: 'static,
-    {
-        let agent = client.agent(model).preamble(preamble).build();
-        agent.chat(prompt, &mut history).await.map_err(|e| e.to_string())
-    }
-
-    match config.provider {
-        Provider::Anthropic => {
-            let client =
-                anthropic::Client::builder().api_key(&config.api_key).build().map_err(|e| e.to_string())?;
-            run(client, config.model_or(ANTHROPIC_MODEL), preamble, history, prompt).await
-        }
-        Provider::OpenAi => {
-            let client =
-                openai::Client::builder().api_key(&config.api_key).build().map_err(|e| e.to_string())?;
-            run(client, config.model_or(openai::GPT_5_2), preamble, history, prompt).await
-        }
-        Provider::OpenRouter => {
-            let model = config
-                .model
-                .as_deref()
-                .map(str::trim)
-                .filter(|m| !m.is_empty())
-                .ok_or_else(|| "no OpenRouter model configured in settings".to_string())?;
-            let client =
-                openrouter::Client::builder().api_key(&config.api_key).build().map_err(|e| e.to_string())?;
-            run(client, model, preamble, history, prompt).await
-        }
-    }
+    let agent = AgentBuilder::new(config.completion_model()?)
+        .preamble(preamble)
+        .max_tokens(MAX_OUTPUT_TOKENS)
+        .build();
+    agent.prompt(prompt).history(history).await.map(|response| response.output()).map_err(|e| e.to_string())
 }
 
 /// Builds a base64-encoded image content block (JPEG/PNG receipt photo).
@@ -182,8 +186,8 @@ pub fn image_content(base64_data: String, media_type: ImageMediaType) -> UserCon
 
 /// Builds a base64-encoded PDF document content block.
 pub fn pdf_content(base64_data: String) -> UserContent {
-    UserContent::Document(Document {
-        data: DocumentSourceKind::Base64(base64_data),
+    UserContent::Document(DocumentContent {
+        data: DocumentSourceKind::Base64(base64_data).into(),
         media_type: Some(DocumentMediaType::PDF),
         ..Default::default()
     })

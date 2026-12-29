@@ -16,6 +16,11 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
 
+      # vitest 5, i18next 27 and react-i18next 18 need Node 22+.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin

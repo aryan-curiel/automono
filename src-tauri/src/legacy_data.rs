@@ -118,7 +118,9 @@ pub async fn rewrite_paths(db: &Path, old_dir: &Path, new_dir: &Path) -> Result<
                     "UPDATE \"{table}\" SET \"{column}\" = ?1 || substr(\"{column}\", length(?2) + 1) \
                      WHERE substr(\"{column}\", 1, length(?2)) = ?2"
                 );
-                sqlx::query(&sql)
+                // Audited: `table`/`column` come from the database's own schema (sqlite_master /
+                // pragma_table_info), never from user input; the paths are bound parameters.
+                sqlx::query(sqlx::AssertSqlSafe(sql))
                     .bind(&new)
                     .bind(&old)
                     .execute(&mut *tx)
@@ -150,7 +152,7 @@ mod tests {
     async fn exec(db: &Path, sql: &str) {
         let opts = SqliteConnectOptions::new().filename(db).create_if_missing(true);
         let mut conn = SqliteConnection::connect_with(&opts).await.unwrap();
-        sqlx::raw_sql(sql).execute(&mut conn).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_string())).execute(&mut conn).await.unwrap();
         conn.close().await.unwrap();
     }
 

@@ -16,28 +16,28 @@ name = "automono_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset"] }
-tauri-plugin-opener = "2"
-tauri-plugin-dialog = "2"
-tauri-plugin-notification = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-sha2 = "0.10"
-tauri-plugin-sql = { version = "2.4.0", features = ["sqlite"] }
-sqlx = { version = "0.8", default-features = false, features = ["sqlite", "runtime-tokio"] }
+tauri = { version = "2.13.1", features = ["protocol-asset"] }
+tauri-plugin-opener = "2.7.3"
+tauri-plugin-dialog = "2.9.0"
+tauri-plugin-notification = "2.8.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tauri-plugin-sql = { version = "2.7.0", features = ["sqlite"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["sqlite", "runtime-tokio"] }
 genpdf = { version = "0.2.0", features = ["images"] }
-pdf-extract = "0.7"
-rig = { version = "0.41", features = ["derive", "image", "pdf"] }
-keyring = { version = "3", features = ["apple-native"] }
-schemars = "1.0"
-base64 = "0.22"
-zip = { version = "2", default-features = false, features = ["deflate"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
-tauri-plugin-process = "2"
-tauri-plugin-updater = "2"
+pdf-extract = "0.12.1"
+rig = { version = "0.47.2", features = ["derive", "pdf"] }
+keyring = "4.2.0"
+schemars = "1.2.3"
+base64 = "0.23.1"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+tokio = { version = "1.55.1", features = ["macros", "rt-multi-thread", "time"] }
+tauri-plugin-process = "2.4.0"
+tauri-plugin-updater = "2.14.1"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

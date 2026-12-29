@@ -123,7 +123,7 @@ mod tests {
         let file = std::fs::File::open(&dest_zip).unwrap();
         let mut archive = zip::ZipArchive::new(file).unwrap();
         let names: Vec<String> = (0..archive.len())
-            .map(|i| archive.by_index(i).unwrap().name().to_string())
+            .map(|i| archive.by_index(i).unwrap().name().unwrap().to_string())
             .collect();
         assert!(names.contains(&"facturas/2026-Q3_AAA-1_acme-corp.pdf".to_string()));
         assert!(names.contains(&"gastos/2026-08-02_rent.pdf".to_string()));
